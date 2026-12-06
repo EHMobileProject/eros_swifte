@@ -2,8 +2,8 @@
 
 Last updated: 6 December 2026
 
-Eros-SE is an open-source client for E-Hentai and ExHentai, developed by EHSwiftProject
-([source code](https://github.com/EHSwiftProject/eros_swifte)). It is not affiliated with those sites.
+Eros-SE is an open-source client for E-Hentai and ExHentai, developed by EHMobileProject
+([source code](https://github.com/EHMobileProject/eros_swifte)). It is not affiliated with those sites.
 
 ## What the developer collects
 
@@ -24,4 +24,4 @@ and images are stored only on your device. Deleting the app removes them.
 
 ## Contact
 
-Open an issue at <https://github.com/EHSwiftProject/eros_swifte/issues>.
+Open an issue at <https://github.com/EHMobileProject/eros_swifte/issues>.
