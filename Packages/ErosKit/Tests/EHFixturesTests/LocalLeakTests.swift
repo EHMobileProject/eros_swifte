@@ -274,9 +274,14 @@ private func leaks(_ root: TemporaryFixtureRoot) throws -> [HygieneViolation] {
         let fixtures = "Packages/ErosKit/Tests/Fixtures/"
         for required in [
             "Tools/FixtureCapture/targets.json", "Packages/ErosKit/Tests/EHFixturesTests/LocalLeakTests.swift",
-            fixtures + "FixtureHygiene.swift", "docs/superpowers/plans/2026-11-03-eros-ios-roadmap.md", "README.md",
+            fixtures + "FixtureHygiene.swift", "README.md",
         ] {
             #expect(paths.contains(required), "\(required)")
+        }
+        // docs/ is kept out of the public repository; where a checkout has it, the scan must cover it.
+        if FileManager.default.fileExists(atPath: root.appending(path: "docs").path(percentEncoded: false)) {
+            let docs = paths.contains { $0.hasPrefix("docs/") && $0.hasSuffix(".md") }
+            #expect(docs)
         }
         let parsingTests = paths.contains { $0.hasPrefix("Packages/ErosKit/Tests/EHParsingTests/") }
         #expect(parsingTests)

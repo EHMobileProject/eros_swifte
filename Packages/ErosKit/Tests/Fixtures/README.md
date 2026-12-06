@@ -174,7 +174,7 @@ Task 11 首次采集的那次提交（已被改写掉）漏遮了三处：页面
 
 ### 本批样本（2026-11-05 重采）
 
-- **采集时间**：2026-11-05 凌晨（JST，UTC+9），EH 约 02:02，EX 约 02:03–02:04。manifest 的 `capturedAt` 用 UTC，对应 2026-11-04 17:02–17:04。
+- **采集时间**（UTC，与 manifest 的 `capturedAt` 一致）：2026-11-04，EH 约 17:02，EX 约 17:03–17:04。
 - **配置编号**：Flutter 版在账号里自动建的 Eros-FE 配置，在 EH 上是 **4** 号，在 EX 上是 **2** 号。采集工具用 `EH_SP` 选配置，这个变量两站共用，所以两站是分开采的：先用 `EH_SP=4` 跑 `--sites eh`，再用 `EH_SP=2` 跑 `--sites ex`。工具每次只替换本站的样本，另一站的保留。
 - **站点显示设置**：两站的这个配置都是 **Compact**（首页列表 `itg gltc`），「Always use the Multi-Page Viewer」都是 **Nope**（所以画廊页缩略图链到 `/s/` 图片页）。画廊页缩略图区 `#gdt` 的 class 是 `gt200`。EX 的这两项是用户采集前自己在站点上设的；工具和采集者都没有改过站点设置。
 - **列表页关掉过滤采集**（用户决定）：两站各 9 个列表页（front、front-next、front-seek、category、search、search-advanced、popular、tag、uploader）的请求都带 `f_sft=on&f_sfu=on&f_sfl=on`。入库样本里没有「Filtered N galleries」这一行。

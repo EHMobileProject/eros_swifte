@@ -3,7 +3,7 @@
 # (distribution outside the App Store). Usage: scripts/upload-asc.sh (no arguments)
 #
 # Environment:
-#   EROS_TEAM_ID       Apple Developer team ID (required).
+#   EROS_TEAM_ID       Apple Developer team ID (required): 10 capital letters and digits.
 #   EROS_BUILD_NUMBER  CFBundleVersion of this upload (default: UTC time as yyyymmdd.HHMM, unique per upload).
 #   ASC_KEY_ID, ASC_ISSUER_ID
 #                      An App Store Connect API key; its .p8 is read from ASC_KEY_PATH (default
@@ -12,7 +12,8 @@
 #
 # Signing is automatic with -allowProvisioningUpdates: the archive is signed for development, the export re-signs it
 # for distribution (cloud-managed certificate). The unsigned IPA (scripts/build-ipa.sh) is untouched.
-# Exit codes: 0 uploaded, 64 bad usage, 1 the Release app carries test hooks, other non-zero = a step failed.
+# Exit codes: 0 uploaded; 64 bad usage (also what xcodebuild returns for bad arguments); 1 the Release app check failed
+# (a test hook, no binary, or a file it could not read); other non-zero = a step failed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -24,6 +25,11 @@ fi
 team="${EROS_TEAM_ID:-}"
 if [ -z "$team" ]; then
   echo "EROS_TEAM_ID is required (your Apple Developer team ID)" >&2
+  exit 64
+fi
+# It goes into ExportOptions.plist as is, so anything but a team ID is refused here, not halfway through the archive.
+if [[ ! "$team" =~ ^[A-Z0-9]{10}$ ]]; then
+  echo "EROS_TEAM_ID must be a team ID: 10 capital letters and digits" >&2
   exit 64
 fi
 build="${EROS_BUILD_NUMBER:-$(date -u +%Y%m%d.%H%M)}"

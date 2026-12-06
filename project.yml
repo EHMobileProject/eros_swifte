@@ -1,6 +1,9 @@
 name: Eros
 
 options:
+  # 2.45.1 is the first XcodeGen that keeps App/AppIcon.icon (Icon Composer) as one resource; older ones split it
+  # up and the app is built without an icon.
+  minimumXcodeGenVersion: 2.45.1
   deploymentTarget:
     iOS: "27.0"
   developmentLanguage: en
