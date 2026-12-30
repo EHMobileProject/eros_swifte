@@ -26,7 +26,7 @@ repository's history:
 | [erosTeam/eros_fe](https://github.com/erosTeam/eros_fe) | **Eros-FE**, the Flutter E-Hentai client by honjow, 3003h and contributors, under the Apache License 2.0. The origin of Eros-SE's features and behavior. |
 | A private working copy of Eros-FE | Eros-FE with an iPhone Duo adaptation and a Liquid Glass UI. |
 | A private Swift rewrite | Eros-FE rewritten in Swift, milestone by milestone, against a parity ledger with Eros-FE. |
-| **EHSwiftProject/eros_swifte** (this repository) | That rewrite, published as **Eros-SE** with the bundle ID `proj.eros.swifte` (2026-11-18). |
+| **EHMobileProject/eros_swifte** (this repository) | That rewrite, published as **Eros-SE** with the bundle ID `proj.eros.swifte` (2026-11-18). |
 
 What Eros-SE takes from Eros-FE, and what it does not:
 

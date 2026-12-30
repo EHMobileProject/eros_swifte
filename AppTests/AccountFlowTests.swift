@@ -625,7 +625,13 @@ import WebKit
             try await h.environment.logIn(memberID: String(Self.memberID), passHash: Self.passHash)
             Issue.record("the login went on without a loaded cookie store")
         } catch {
-            #expect(LoginFailureMessage.text(for: error) == "Could not reach the server.")
+            // The vault's read error itself (`CookieStore.load()`), not the store's `.notLoaded`.
+            #expect(error as? KeychainError == KeychainError(status: errSecInteractionNotAllowed))
+            let status = errSecInteractionNotAllowed
+            #expect(
+                LoginFailureMessage.text(for: error)
+                    == "Could not use the login storage on this device (Keychain error \(status)). Try again."
+            )
         }
         #expect(h.stub.requests().isEmpty)
         #expect(!h.environment.isLoggedIn)
@@ -640,6 +646,9 @@ import WebKit
         #expect(h.stub.requests().first?.value(forHTTPHeaderField: "User-Agent") == Self.probedUserAgent)
     }
 
+    /// Every kind of error reads as its own kind (a 0.1.0 notarization review was rejected with a screenshot of the one
+    /// text every unknown error used to read as): a status, a URL error code or a Keychain status is shown, the
+    /// error's own description never is (only the type's name, for an error the list does not know).
     @Test func loginFailuresReadAsTheBriefSays() {
         let cases: [(any Error, String?)] = [
             (LoginError.rejected, "Login failed. Check your username and password, or try the web login."),
@@ -648,15 +657,47 @@ import WebKit
             (EHNetworkError.issue(.banned(remaining: nil)), "Your IP address is temporarily banned. Try again later."),
             (EHNetworkError.issue(.banned(remaining: .seconds(600))), "Your IP address is temporarily banned. Try again later."),
             (EHNetworkError.issue(.tooManyRequests), "Too many requests. Try again in a minute."),
-            (EHNetworkError.transport(.timedOut), "Could not reach the server."),
-            (EHNetworkError.httpStatus(503), "Could not reach the server."),
-            (CookieStoreError.notLoaded, "Could not reach the server."),
-            (KeychainError(status: errSecInteractionNotAllowed), "Could not reach the server."),
-            (WebPasswordLoginError.unreachable, "Could not reach the server."),
+            (
+                EHNetworkError.transport(.timedOut),
+                "Could not reach the server (URL error -1001). Check your connection and try again."
+            ),
+            (
+                EHNetworkError.transport(.notConnectedToInternet),
+                "Could not reach the server (URL error -1009). Check your connection and try again."
+            ),
+            (EHNetworkError.httpStatus(503), "The server answered with an error (HTTP 503). Try again later."),
+            (EHNetworkError.issue(.bandwidthExceeded), "The site refused the request. Try again later."),
+            (EHNetworkError.issue(.keyMismatch), "The site refused the request. Try again later."),
+            (CookieStoreError.notLoaded, "Could not use the login storage on this device. Try again."),
+            (
+                KeychainError(status: errSecInteractionNotAllowed),
+                "Could not use the login storage on this device (Keychain error -25308). Try again."
+            ),
+            (
+                WebPasswordLoginError.unreachable,
+                "Could not reach the E-Hentai forums. Check your connection and try again."
+            ),
             (WebStoreTimeout(), "Could not prepare the login. Try again."),
             (
                 WebPasswordLoginError.needsWebLogin,
                 "The forum wants a check that only the web login can do, and the web login is unavailable right now."
+            ),
+            // Shown only when the web login cannot take over (`webHandover` is nil then).
+            (
+                WebPasswordLoginError.refused(status: 403),
+                "The forum did not accept the login (HTTP 403), and the web login is unavailable right now."
+            ),
+            (
+                WebPasswordLoginError.noAnswer,
+                "The forum did not answer in time, and the web login is unavailable right now."
+            ),
+            // Errors the list does not know: the type's name only, never their description.
+            (EHNetworkError.sessionEnded, "The login could not be finished (EHNetworkError). Try again."),
+            (EHNetworkError.cancelled, "The login could not be finished (EHNetworkError). Try again."),
+            (ProbeFailure(), "The login could not be finished (ProbeFailure). Try again."),
+            (
+                CookieValueError.invalid(name: "fake-cookie-name"),
+                "The login could not be finished (CookieValueError). Try again."
             ),
             // Refused while another login runs, or ended by logging out: it ends without an alert.
             (CancellationError(), nil),
@@ -668,6 +709,67 @@ import WebKit
             #expect(alert?.message == message, Comment(rawValue: "\(error)"))
             #expect(alert.map { $0.title == "Login Failed" && $0.actions.map(\.title) == ["OK"] } ?? true)
         }
+    }
+
+    /// The password login hands over to the web login whenever the forum answered with something the background
+    /// WebView could not use, and the web login can be used; the text above the page's button says why. Not when
+    /// nothing came back (`.unreachable`), nor for any other error: those are alerts (`text(for:)`).
+    @Test func passwordLoginsTheForumAnsweredHandOverToTheWebLogin() {
+        let handovers: [(WebPasswordLoginError, String)] = [
+            (.needsWebLogin, "The forum wants a check that only the web page can do. Log in on the page."),
+            (.refused(status: 403), "The forum did not accept the login from the app (HTTP 403). Log in on the page."),
+            (.refused(status: 503), "The forum did not accept the login from the app (HTTP 503). Log in on the page."),
+            (.noAnswer, "The forum did not answer the app in time. Log in on the page."),
+        ]
+        for (error, text) in handovers {
+            let comment = Comment(rawValue: "\(error)")
+            #expect(error.handsOverToWebLogin, comment)
+            #expect(LoginFailureMessage.webHandover(for: error, canUseWebLogin: true) == text, comment)
+            // Without the web login (the Chrome fallback), the login fails with an alert instead.
+            #expect(LoginFailureMessage.webHandover(for: error, canUseWebLogin: false) == nil, comment)
+            #expect(LoginFailureMessage.text(for: error) != nil, comment)
+        }
+        let others: [any Error] = [
+            WebPasswordLoginError.unreachable, EHNetworkError.issue(.tooManyRequests), EHNetworkError.httpStatus(403),
+            EHNetworkError.transport(.timedOut), LoginError.rejected,
+            KeychainError(status: errSecInteractionNotAllowed), CookieStoreError.notLoaded, WebStoreTimeout(),
+            CancellationError(), ProbeFailure(),
+        ]
+        for error in others {
+            for canUseWebLogin in [true, false] {
+                #expect(
+                    LoginFailureMessage.webHandover(for: error, canUseWebLogin: canUseWebLogin) == nil,
+                    Comment(rawValue: "\(error), canUseWebLogin \(canUseWebLogin)")
+                )
+            }
+        }
+    }
+
+    /// The forum's login page answers 403 without `cf-mitigated: challenge` (as Cloudflare's block page does): the
+    /// password login throws `.refused(status: 403)`, which the login screen hands over to the web login, and has
+    /// ended, so the web login's preparation may begin.
+    @Test func passwordLoginRefusedByTheForumThrowsRefused() async throws {
+        let h = Self.makeHarness(page: { request in
+            guard request.url == ForumPageHandler.loginPage else { return Self.forum()(request) }
+            return PageAnswer(status: 403, body: "<html><body>Fake block page</body></html>")
+        })
+        await h.environment.start()
+        await #expect(throws: WebPasswordLoginError.refused(status: 403)) {
+            try await h.environment.logIn(username: "fake-user", password: "fake-password")
+        }
+        #expect(!h.environment.isLoggingIn)
+        #expect(!h.environment.isLoggedIn)
+        #expect(h.environment.session == .empty)
+        #expect(h.environment.forumProfileStep == nil)
+        #expect(h.stub.requests().isEmpty)
+        // Only the login page was asked for: no form went out after the refusal.
+        #expect(h.pageRequests() == ["GET \(ForumPageHandler.loginPage.absoluteString)"])
+        #expect(
+            LoginFailureMessage.webHandover(
+                for: WebPasswordLoginError.refused(status: 403), canUseWebLogin: h.environment.canUseWebLogin
+            ) != nil
+        )
+        try await h.environment.prepareLogin()
     }
 
     // MARK: - The WebKit store's time (M2 review, topic 3)

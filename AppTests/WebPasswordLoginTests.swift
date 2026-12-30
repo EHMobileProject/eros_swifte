@@ -163,30 +163,83 @@ import WebKit
         ])
     }
 
-    @Test func unreachablePagesThrowUnreachable() async throws {
-        let unavailable = try await Self.makeHarness(respond: Self.forum(loginPage: { _ in
+    /// Each way a page fails is thrown as what came back, so the login screen can hand over or say why: a status of
+    /// either page is `.refused` with that status, a page that never answers is `.noAnswer`. The pages that must be
+    /// answered have `WebContentWarmUp.firstAnswerLimit`: one answered too late would be `.noAnswer` instead.
+    @Test func failingPagesThrowWhatCameBack() async throws {
+        let limit = WebContentWarmUp.firstAnswerLimit
+        let unavailable = try await Self.makeHarness(timeout: limit, respond: Self.forum(loginPage: { _ in
             PageAnswer(status: 503, body: "<html><body>Fake 503</body></html>")
         }))
-        await #expect(throws: WebPasswordLoginError.unreachable) {
+        await #expect(throws: WebPasswordLoginError.refused(status: 503)) {
             try await unavailable.login.run(username: "fake-user", password: Self.password)
         }
         #expect(unavailable.methodsAndURLs() == ["GET \(ForumPageHandler.loginPage.absoluteString)"])
 
         let silent = try await Self.makeHarness(timeout: .seconds(1), respond: Self.forum(loginPage: { _ in nil }))
         let started = ContinuousClock.now
-        await #expect(throws: WebPasswordLoginError.unreachable) {
+        await #expect(throws: WebPasswordLoginError.noAnswer) {
             try await silent.login.run(username: "fake-user", password: Self.password)
         }
-        // The limit given ends it, not a fixed one of the login's own (the default is 10 s).
+        // The limit given ends it, not a fixed one of the login's own (the default is 30 s).
         #expect(ContinuousClock.now - started < .seconds(2))
 
-        let failingForm = try await Self.makeHarness(respond: Self.forum(form: { _ in
+        let failingForm = try await Self.makeHarness(timeout: limit, respond: Self.forum(form: { _ in
             PageAnswer(status: 500, body: "<html><body>Fake 500</body></html>")
         }))
-        await #expect(throws: WebPasswordLoginError.unreachable) {
+        await #expect(throws: WebPasswordLoginError.refused(status: 500)) {
             try await failingForm.login.run(username: "fake-user", password: Self.password)
         }
         #expect(failingForm.handler.received.count == 2)
+    }
+
+    /// A 403 without `cf-mitigated: challenge` is no challenge (Cloudflare's block page is one): it is a refusal, on
+    /// the login page and on the form, and the login page is not asked for again.
+    @Test func forbiddenWithoutAChallengeIsARefusal() async throws {
+        let limit = WebContentWarmUp.firstAnswerLimit
+        let blocked = PageAnswer(status: 403, body: "<html><body>Fake block page</body></html>")
+        let atTheLoginPage = try await Self.makeHarness(
+            timeout: limit, respond: Self.forum(loginPage: { _ in blocked })
+        )
+        await #expect(throws: WebPasswordLoginError.refused(status: 403)) {
+            try await atTheLoginPage.login.run(username: "fake-user", password: Self.password)
+        }
+        #expect(atTheLoginPage.methodsAndURLs() == ["GET \(ForumPageHandler.loginPage.absoluteString)"])
+        #expect(await atTheLoginPage.throttle.urls == [ForumPageHandler.loginPage])
+
+        let atTheForm = try await Self.makeHarness(timeout: limit, respond: Self.forum(form: { _ in blocked }))
+        await #expect(throws: WebPasswordLoginError.refused(status: 403)) {
+            try await atTheForm.login.run(username: "fake-user", password: Self.password)
+        }
+        #expect(atTheForm.methodsAndURLs() == [
+            "GET \(ForumPageHandler.loginPage.absoluteString)", "POST \(ForumPageHandler.form.absoluteString)",
+        ])
+    }
+
+    /// A login page that fails to load (offline here) is the one case nothing came back: `.unreachable`, which does not
+    /// hand over to the web login (its page would not load either).
+    @Test func aLoadErrorIsUnreachable() async throws {
+        let h = try await Self.makeHarness(
+            timeout: WebContentWarmUp.firstAnswerLimit,
+            respond: Self.forum(loginPage: { _ in PageAnswer(body: "", failure: .notConnectedToInternet) })
+        )
+        await #expect(throws: WebPasswordLoginError.unreachable) {
+            try await h.login.run(username: "fake-user", password: Self.password)
+        }
+        #expect(h.methodsAndURLs() == ["GET \(ForumPageHandler.loginPage.absoluteString)"])
+        #expect(!WebPasswordLoginError.unreachable.handsOverToWebLogin)
+
+        // The form's load failing is `.unreachable` too, not a handover: nothing came back from the forum.
+        let failingForm = try await Self.makeHarness(
+            timeout: WebContentWarmUp.firstAnswerLimit,
+            respond: Self.forum(form: { _ in PageAnswer(body: "", failure: .networkConnectionLost) })
+        )
+        await #expect(throws: WebPasswordLoginError.unreachable) {
+            try await failingForm.login.run(username: "fake-user", password: Self.password)
+        }
+        #expect(failingForm.methodsAndURLs() == [
+            "GET \(ForumPageHandler.loginPage.absoluteString)", "POST \(ForumPageHandler.form.absoluteString)",
+        ])
     }
 
     /// The forum answers the form with a bare-text IP ban notice and sets no identity: the notice is thrown, whether

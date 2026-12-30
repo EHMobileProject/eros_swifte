@@ -543,9 +543,10 @@ nonisolated enum ForumProfileStep: Equatable, Sendable {
     /// `CancellationError` (as for a login `AccountService` finds superseded); no other login starts while it runs
     /// (`isLoggingIn`), so two runs never share the WebView store. On the Chrome fallback the UA-bound Cloudflare
     /// cookies are left out (as `WebSessionBridge.pull()` does): they belong to the WebView's user agent, not to the one
-    /// URLSession sends. `WebPasswordLoginError` is thrown as it is (`.needsWebLogin`: the login screen hands over to
-    /// the web login), so is a site notice the form's answer was (`EHNetworkError.issue`, an IP ban; both sites pause
-    /// then) and a pause that kept the pages from loading (`EHNetworkError.paused`).
+    /// URLSession sends. `WebPasswordLoginError` is thrown as it is (one whose `handsOverToWebLogin` holds, such as
+    /// `.needsWebLogin` or `.refused`: the login screen hands over to the web login), so is a site notice the form's
+    /// answer was (`EHNetworkError.issue`, an IP ban; both sites pause then) and a pause that kept the pages from
+    /// loading (`EHNetworkError.paused`).
     func logIn(username: String, password: String) async throws {
         try await loggingIn {
             let session = try await startLoginSession()

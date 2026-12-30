@@ -24,7 +24,7 @@ Eros-SE 是 Eros-FE 的重写版本。重写在一个私有仓库中完成，本
 | [erosTeam/eros_fe](https://github.com/erosTeam/eros_fe) | **Eros-FE**，由 honjow、3003h 及各位贡献者开发的 Flutter 版 E-Hentai 客户端，Apache License 2.0。Eros-SE 的功能与行为均源自于此。 |
 | Eros-FE 的私有工作副本 | 在 Eros-FE 基础上适配 iPhone Duo，改用 Liquid Glass 界面。 |
 | 私有的 Swift 重写仓库 | 用 Swift 重写 Eros-FE，按里程碑推进，并用功能对齐台账逐项对照 Eros-FE。 |
-| **EHSwiftProject/eros_swifte**（本仓库） | 上述重写以 **Eros-SE** 之名公开，bundle id 为 `proj.eros.swifte`（2026-11-18）。 |
+| **EHMobileProject/eros_swifte**（本仓库） | 上述重写以 **Eros-SE** 之名公开，bundle id 为 `proj.eros.swifte`（2026-11-18）。 |
 
 Eros-SE 从 Eros-FE 继承了什么、没有继承什么：
 

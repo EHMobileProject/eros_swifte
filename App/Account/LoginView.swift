@@ -17,10 +17,23 @@ nonisolated enum LoginMethodChoice: String, CaseIterable, Identifiable, Sendable
     }
 }
 
-/// The message of the `Login Failed` alert for an error of a login.
+/// The message of the `Login Failed` alert for an error of a login, and whether a password login goes on in the web
+/// login instead.
 nonisolated enum LoginFailureMessage {
-    /// Shown above the web login's button when a password login was handed over to it.
-    static let webLoginTakesOver = "The forum wants a check that only the web page can do. Log in on the page."
+    /// What is shown above the web login's button when a password login is handed over to it, or nil when it is not:
+    /// `error` is a `WebPasswordLoginError` whose `handsOverToWebLogin` holds (the forum answered, but not with a page
+    /// the background WebView could use) and the web login can be used (`AppEnvironment.canUseWebLogin`). The text
+    /// says why, so a handover is no riddle either. Nothing of the page's content goes into it, only a status.
+    static func webHandover(for error: any Error, canUseWebLogin: Bool) -> String? {
+        guard canUseWebLogin, let web = error as? WebPasswordLoginError, web.handsOverToWebLogin else { return nil }
+        return switch web {
+        case .needsWebLogin: "The forum wants a check that only the web page can do. Log in on the page."
+        case .refused(let status):
+            "The forum did not accept the login from the app (HTTP \(status)). Log in on the page."
+        case .noAnswer: "The forum did not answer the app in time. Log in on the page."
+        case .unreachable: nil
+        }
+    }
 
     /// The `Login Failed` alert for `error`, shown through the app's alerts (`AppEnvironment.alerts`, as every alert
     /// without a text field is): its message (`text(for:)`) and OK. nil when `text(for:)` is nil.
@@ -37,6 +50,12 @@ nonisolated enum LoginFailureMessage {
     /// nil for `CancellationError`: the login was refused because another one is in progress
     /// (`AppEnvironment.isLoggingIn`), or logging out replaced it (`AppEnvironment`, `AccountService`); it then just
     /// ends, with no alert.
+    ///
+    /// Every other error has a text of its own kind, so a screenshot of the alert tells what went wrong (a 0.1.0
+    /// notarization review showed only "Could not reach the server.", which every unknown error read as, and could
+    /// not be traced). A status, a URL error code or a Keychain status is shown; never the error's own description,
+    /// which may carry a page's content or something of the account. A `WebPasswordLoginError` that hands over to the
+    /// web login is shown here only when the web login cannot be used (`webHandover(for:canUseWebLogin:)`).
     static func text(for error: any Error) -> String? {
         if error is CancellationError { return nil }
         if let web = error as? WebPasswordLoginError {
@@ -44,8 +63,13 @@ nonisolated enum LoginFailureMessage {
             case .needsWebLogin:
                 return "The forum wants a check that only the web login can do, and the web login is unavailable "
                     + "right now."
+            case .refused(let status):
+                return "The forum did not accept the login (HTTP \(status)), and the web login is unavailable "
+                    + "right now."
+            case .noAnswer:
+                return "The forum did not answer in time, and the web login is unavailable right now."
             case .unreachable:
-                return "Could not reach the server."
+                return "Could not reach the E-Hentai forums. Check your connection and try again."
             }
         }
         if let login = error as? LoginError {
@@ -65,11 +89,33 @@ nonisolated enum LoginFailureMessage {
         if case EHNetworkError.issue(.tooManyRequests)? = error as? EHNetworkError {
             return "Too many requests. Try again in a minute."
         }
+        if let network = error as? EHNetworkError {
+            switch network {
+            case .transport(let code):
+                return "Could not reach the server (URL error \(code.rawValue)). Check your connection and try again."
+            case .httpStatus(let status):
+                return "The server answered with an error (HTTP \(status)). Try again later."
+            case .issue:
+                // A notice other than the ban and the 429 above (509, ExHentai's empty page, a stale showkey).
+                return "The site refused the request. Try again later."
+            case .paused, .cancelled, .sessionEnded:
+                // `.paused` is answered above; the other two end in the general text below.
+                break
+            }
+        }
         // The WebView store did not answer in time (`WebSessionBridge.storeTimeout`); the login has ended.
         if error is WebStoreTimeout {
             return "Could not prepare the login. Try again."
         }
-        return "Could not reach the server."
+        // The cookie store's vault (the Keychain) could not be read or written, e.g. before the first unlock.
+        if let keychain = error as? KeychainError {
+            return "Could not use the login storage on this device (Keychain error \(keychain.status)). Try again."
+        }
+        if error is CookieStoreError {
+            return "Could not use the login storage on this device. Try again."
+        }
+        // Only the type's name: its description may hold a page's content or something of the account.
+        return "The login could not be finished (\(String(describing: type(of: error)))). Try again."
     }
 
     /// Both sites are paused (`SiteBreaker`): why, and until when, as the lists say it
@@ -98,8 +144,9 @@ struct LoginView: View {
     @State private var passHash = ""
     @State private var isWorking = false
     @State private var isShowingWebLogin = false
-    /// A password login met a check only the visible web page can do, and was handed over to the web login.
-    @State private var isHandedOverToWeb = false
+    /// Why a password login was handed over to the web login (`LoginFailureMessage.webHandover`), shown above its
+    /// button; nil when none was, or once another method is chosen.
+    @State private var handoverText: String?
     /// A web login failure, shown once its sheet is gone.
     @State private var webLoginFailure: String?
 
@@ -143,7 +190,7 @@ struct LoginView: View {
             if isLoggedIn { dismiss() }
         }
         .onChange(of: method) { _, method in
-            if method != .web { isHandedOverToWeb = false }
+            if method != .web { handoverText = nil }
         }
     }
 
@@ -192,8 +239,8 @@ struct LoginView: View {
 
     private var webSection: some View {
         Section {
-            if isHandedOverToWeb {
-                Text(LoginFailureMessage.webLoginTakesOver)
+            if let handoverText {
+                Text(handoverText)
                     .accessibilityIdentifier("login.web.handover")
             }
             Text("Log in on the E-Hentai forums page.")
@@ -218,9 +265,11 @@ struct LoginView: View {
     // MARK: - Actions
 
     /// Runs one login; shows the failure when it failed (signed in, the sheet closes by `isLoggedIn`). A password
-    /// login that met a check only the visible page can do goes on in the web login (when it can be used): nothing of
-    /// the username or password is carried into the page. A login refused because another one runs, or one logging out
-    /// replaced, ends silently.
+    /// login the forum answered, but not with a page the background WebView could use (a check that needs a person, a
+    /// refusal such as Cloudflare's block page, no usable answer in time), goes on in the web login when it can be
+    /// used (`LoginFailureMessage.webHandover`): the page shows the user what the app could not, and the reason stands
+    /// above its button. Nothing of the username or password is carried into the page. A login refused because another
+    /// one runs, or one logging out replaced, ends silently.
     private func run(_ login: @escaping @MainActor () async throws -> Void) {
         guard !isWorking else { return }
         isWorking = true
@@ -228,14 +277,18 @@ struct LoginView: View {
             do {
                 try await login()
                 isWorking = false
-            } catch WebPasswordLoginError.needsWebLogin where environment.canUseWebLogin {
-                isWorking = false
-                method = .web
-                isHandedOverToWeb = true
-                openWebLogin()
             } catch {
                 isWorking = false
-                showFailure(error)
+                if let handover = LoginFailureMessage.webHandover(
+                    for: error, canUseWebLogin: environment.canUseWebLogin
+                ) {
+                    // `onChange(of: method)` then sees `.web`, so it leaves the text (it clears it for the others).
+                    method = .web
+                    handoverText = handover
+                    openWebLogin()
+                } else {
+                    showFailure(error)
+                }
             }
         }
     }
