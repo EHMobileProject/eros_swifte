@@ -13,7 +13,7 @@
 <p align="center">English · <a href="README.zh-CN.md">简体中文</a></p>
 
 > [!WARNING]
-> Eros-SE is in early development and has no release yet. Browsing, search, favorites and sign-in work;
+> Eros-SE is in early development. Browsing, search, favorites and sign-in work;
 > gallery details, the reader and downloads come in later milestones (see [Roadmap](#roadmap)).
 
 ## Lineage
@@ -63,6 +63,18 @@ Done (milestones M0–M2):
 | M7 | WebDAV sync, DoH and proxies | Planned |
 | M8 | Polish: localization, accessibility, performance | Planned |
 
+## Installing
+
+Eros-SE is notarized by Apple and distributed through [AltStore PAL](https://altstore.io), an alternative app
+marketplace, where Apple allows those. In AltStore PAL, add this source and install Eros-SE from it:
+
+```text
+https://ehmobileproject.github.io/eros_swifte/source.json
+```
+
+It needs iOS 27 or later. Each version's files are attached to its [release](https://github.com/EHMobileProject/eros_swifte/releases);
+they are encrypted for AltStore PAL and cannot be sideloaded.
+
 ## Building
 
 You need a Mac with Xcode 27.2 (iOS 27.2 SDK) and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
@@ -82,7 +94,7 @@ Eros-SE.
   iPhone Duo, an iPhone and an iPad simulator, one at a time; a full run takes about three hours. The iPhone and iPad
   simulators are found by name (`iPhone (eros)`, `iPad (eros)`) and created when missing; point `EROS_SIM_UDID` at
   your own iPhone Duo simulator. UI tests run offline against checked-in page samples.
-- **Installing.** There is no release yet. The IPA from `scripts/build-ipa.sh` is unsigned: sign it with your own tool
+- **Installing your own build.** The IPA from `scripts/build-ipa.sh` is unsigned: sign it with your own tool
   (AltStore, Sideloadly and the like) before installing.
 - **Page samples.** `Packages/ErosKit/Tests/Fixtures` holds real E-Hentai and ExHentai pages, captured with
   `Tools/FixtureCapture` and stripped of account data; tests check that no user name, member ID, API key or cookie

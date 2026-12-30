@@ -13,7 +13,7 @@
 <p align="center"><a href="README.md">English</a> · 简体中文</p>
 
 > [!WARNING]
-> Eros-SE 仍在早期开发中，尚未发布。浏览、搜索、收藏与登录已可用；画廊详情、阅读器和下载在后续里程碑中实现（见[路线图](#路线图)）。
+> Eros-SE 仍在早期开发中。浏览、搜索、收藏与登录已可用；画廊详情、阅读器和下载在后续里程碑中实现（见[路线图](#路线图)）。
 
 ## 派生关系
 
@@ -60,6 +60,18 @@ Eros-SE 从 Eros-FE 继承了什么、没有继承什么：
 | M7 | WebDAV 同步、DoH 与代理 | 计划中 |
 | M8 | 打磨：本地化、无障碍、性能 | 计划中 |
 
+## 安装
+
+Eros-SE 经过 Apple 公证，通过替代应用市场 [AltStore PAL](https://altstore.io) 分发（仅限 Apple 允许替代市场的地区）。在
+AltStore PAL 里添加下面这个源，再从中安装 Eros-SE：
+
+```text
+https://ehmobileproject.github.io/eros_swifte/source.json
+```
+
+需要 iOS 27 及以上。每个版本的文件附在对应的 [Release](https://github.com/EHMobileProject/eros_swifte/releases) 里；它们为
+AltStore PAL 加密，不能用来侧载。
+
 ## 构建
 
 需要一台装有 Xcode 27.2（iOS 27.2 SDK）和 [XcodeGen](https://github.com/yonaskolb/XcodeGen)（`brew install xcodegen`）的
@@ -77,7 +89,7 @@ Xcode 工程、target 与 scheme 仍沿用 `Eros` 这个名字，只有 bundle i
 - **测试**：`scripts/test.sh` 先在 Mac 上跑 Swift 包测试，再依次在 iPhone Duo、iPhone、iPad 三台模拟器上跑 App 的单元测试与
   UI 测试，全量约 3 小时。iPhone 与 iPad 模拟器按名字（`iPhone (eros)`、`iPad (eros)`）查找，没有就自动创建；iPhone Duo
   模拟器请用 `EROS_SIM_UDID` 指定你自己的那台。UI 测试离线运行，由入库的页面样本应答。
-- **安装**：目前尚无发布版本。`scripts/build-ipa.sh` 产出的 IPA 未签名，需要先用自己的工具（AltStore、Sideloadly 等）签名再安装。
+- **安装自己构建的包**：`scripts/build-ipa.sh` 产出的 IPA 未签名，需要先用自己的工具（AltStore、Sideloadly 等）签名再安装。
 - **页面样本**：`Packages/ErosKit/Tests/Fixtures` 存放用 `Tools/FixtureCapture` 采集的 E-Hentai / ExHentai 真实页面，已去除账号数据；
   测试会检查其中没有残留用户名、member id、API key 或 cookie 值。
 

@@ -2,7 +2,7 @@
 """Add a notarized release to the AltStore PAL source.
 
 Usage:
-  python3 -I scripts/altstore-source.py --adp <ADP folder> --source <source.json> \
+  python3 -I scripts/altstore-source.py --adp <ADP folder> --app <signed IPA> --source <source.json> \
       --base-url <release download URL> --marketplace-id <Apple ID> [--notes <text>]
 
 <ADP folder> is the alternative distribution package as AltStore delivers it (unzipped): manifest.json, signature and
@@ -11,8 +11,13 @@ file in assetURLs (key: file name without extension), as AltStore documents for 
 folders: https://faq.altstore.io/developers/make-a-source
 
 --source is read if it exists (a new one is started otherwise) and written back with the new version first: AltStore
-treats versions[0] as the latest. The app's appPermissions are taken from the package itself (entitlements of every
-variant, the Info.plist usage descriptions), because AltStore refuses to install when they differ.
+treats versions[0] as the latest. The version, build and minimum iOS come from the package's manifest.json.
+
+The variants in a real ADP are encrypted, so the app's appPermissions (its entitlements and Info.plist usage
+descriptions, which AltStore checks before it installs) are read from --app instead: an IPA of the same app signed for
+distribution, e.g. `xcodebuild -exportArchive` of the release archive with `method` app-store-connect and `destination`
+export. Its bundle ID must match; a different version is only warned about, since the permissions come from the
+project, not the build.
 
 Prints the files to upload to the release, one path per line. Exit codes: 0 written, 64 bad usage, 1 the package or
 source is not usable.
@@ -93,7 +98,7 @@ def package_files(adp):
 
 
 def app_info(ipa):
-    """Info.plist and entitlements of the app in one variant."""
+    """Info.plist and entitlements of the app in a signed IPA."""
     with tempfile.TemporaryDirectory() as scratch, zipfile.ZipFile(ipa) as archive:
         apps = {name.split("/")[1] for name in archive.namelist() if name.startswith("Payload/") and ".app/" in name}
         if len(apps) != 1:
@@ -114,6 +119,7 @@ def app_info(ipa):
 def main():
     parser = argparse.ArgumentParser(description="Add a notarized release to the AltStore PAL source.")
     parser.add_argument("--adp", required=True)
+    parser.add_argument("--app", required=True, help="the same app as an IPA signed for distribution")
     parser.add_argument("--source", required=True)
     parser.add_argument("--base-url", required=True, help="e.g. .../releases/download/v0.1.0")
     parser.add_argument("--marketplace-id", required=True, help="the app's Apple ID in App Store Connect")
@@ -124,15 +130,31 @@ def main():
         sys.exit(0 if error.code == 0 else 64)
 
     files, variants = package_files(args.adp)
-    infos = [app_info(ipa) for ipa in variants]
-    info = infos[0][0]
+    try:
+        with open(files["manifest"], encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        package_id = manifest["bundleId"]
+        version, build = manifest["shortVersionString"], manifest["bundleVersion"]
+        min_os = manifest["minimumSystemVersions"]["ios"]
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        fail(f"{files['manifest']} is not an ADP manifest: {error!r}")
+    if package_id != BUNDLE_ID:
+        fail(f"the package is {package_id}, not {BUNDLE_ID}")
+
+    info, granted = app_info(args.app)
     if info.get("CFBundleIdentifier") != BUNDLE_ID:
-        fail(f"the package is {info.get('CFBundleIdentifier')}, not {BUNDLE_ID}")
-    version, build = info["CFBundleShortVersionString"], info["CFBundleVersion"]
-    for other, _ in infos[1:]:
-        if (other["CFBundleShortVersionString"], other["CFBundleVersion"]) != (version, build):
-            fail("the variants are not the same version")
-    entitlements = sorted({key for _, granted in infos for key in granted} - IMPLICIT_ENTITLEMENTS)
+        fail(f"{args.app} is {info.get('CFBundleIdentifier')}, not {BUNDLE_ID}")
+    if (info.get("CFBundleShortVersionString"), info.get("CFBundleVersion")) != (version, build):
+        print(
+            f"note: {args.app} is {info.get('CFBundleShortVersionString')} ({info.get('CFBundleVersion')}), "
+            f"the package {version} ({build}); its permissions are used",
+            file=sys.stderr,
+        )
+    # AltStore leaves out get-task-allow when it is false, as it is in every distribution build.
+    entitlements = sorted(
+        key for key, value in granted.items()
+        if key not in IMPLICIT_ENTITLEMENTS and not (key == "get-task-allow" and value is False)
+    )
     privacy = {key: value for key, value in sorted(info.items()) if key.endswith("UsageDescription")}
 
     if os.path.exists(args.source):
@@ -159,7 +181,7 @@ def main():
         "downloadURL": asset_urls["manifest"],
         "assetURLs": asset_urls,
         "size": os.path.getsize(variants[0]),
-        "minOSVersion": info["MinimumOSVersion"],
+        "minOSVersion": min_os,
     }
     app["versions"].insert(0, entry)
     app["appPermissions"] = {"entitlements": entitlements, "privacy": privacy}
