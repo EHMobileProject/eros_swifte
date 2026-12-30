@@ -1,0 +1,46 @@
+{
+  "name": "Eros-SE",
+  "subtitle": "Swift Edition of Eros",
+  "description": "A native SwiftUI client for E-Hentai and ExHentai on iPhone and iPad. SE stands for Swift Edition: a ground-up rewrite of the Flutter app Eros-FE.",
+  "iconURL": "https://raw.githubusercontent.com/EHMobileProject/eros_swifte/main/.github/assets/app-icon.png",
+  "website": "https://github.com/EHMobileProject/eros_swifte",
+  "tintColor": "#8E1B3E",
+  "nsfw": true,
+  "apps": [
+    {
+      "name": "Eros-SE",
+      "bundleIdentifier": "proj.eros.swifte",
+      "marketplaceID": "6843606081",
+      "developerName": "EHMobileProject",
+      "subtitle": "E-Hentai client, Swift Edition",
+      "localizedDescription": "A native SwiftUI client for E-Hentai and ExHentai on iPhone and iPad. SE stands for Swift Edition: a ground-up rewrite of the Flutter app Eros-FE.",
+      "iconURL": "https://raw.githubusercontent.com/EHMobileProject/eros_swifte/main/.github/assets/app-icon.png",
+      "tintColor": "#8E1B3E",
+      "category": "entertainment",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "buildVersion": "20261222.1026",
+          "date": "2026-12-30T07:15:10Z",
+          "localizedDescription": "First release: browse, search, toplists, favorites and sign-in. Gallery details, the reader and downloads come in later releases.",
+          "downloadURL": "https://github.com/EHMobileProject/eros_swifte/releases/download/v0.1.0/manifest.json",
+          "assetURLs": {
+            "674111ee-ed8a-3102-9f1d-656dd53252c2": "https://github.com/EHMobileProject/eros_swifte/releases/download/v0.1.0/674111ee-ed8a-3102-9f1d-656dd53252c2.ipa",
+            "cb89236b-763f-3676-a119-223ddde9c991": "https://github.com/EHMobileProject/eros_swifte/releases/download/v0.1.0/cb89236b-763f-3676-a119-223ddde9c991.ipa",
+            "manifest": "https://github.com/EHMobileProject/eros_swifte/releases/download/v0.1.0/manifest.json",
+            "signature": "https://github.com/EHMobileProject/eros_swifte/releases/download/v0.1.0/signature"
+          },
+          "size": 6515564,
+          "minOSVersion": "27.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "beta-reports-active"
+        ],
+        "privacy": {}
+      }
+    }
+  ],
+  "news": []
+}
